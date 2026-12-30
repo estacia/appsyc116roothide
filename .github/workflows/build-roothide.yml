@@ -1,0 +1,46 @@
+name: Build AppSync Unified for RootHide
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-roothide:
+    runs-on: ubuntu-22.04
+    env:
+      THEOS: ${{ runner.temp }}/theos
+      CI: "true"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install RootHide Theos and iOS SDK
+        shell: bash
+        run: |
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos)"
+      - name: Build RootHide package
+        shell: bash
+        run: |
+          set -euxo pipefail
+          make clean
+          make package THEOS_PACKAGE_SCHEME=roothide
+          shopt -s nullglob
+          packages=(debs/ai.akemi.appsyncunified_*.deb)
+          test "${#packages[@]}" -eq 1
+          deb="${packages[0]}"
+          dpkg-deb --info "$deb"
+          architecture="$(dpkg-deb -f "$deb" Architecture)"
+          test "$architecture" = "iphoneos-arm64e"
+          sha256sum "$deb" | tee debs/SHA256SUMS
+      - name: Upload RootHide .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppSync-Unified-RootHide
+          path: |
+            debs/ai.akemi.appsyncunified_*.deb
+            debs/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
